@@ -1,0 +1,52 @@
+name: Build VYLINO Leads deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out verified EspoCRM source
+        uses: actions/checkout@v4
+        with:
+          ref: 87b51c760301e9d4325236fb4742866ffb1baf56
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, mbstring, zip, dom, xml, curl, exif, pdo_mysql, sodium, sockets, fileinfo
+          tools: composer:v2
+          ini-values: memory_limit=1024M
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+          npm ci
+      - name: Build production package
+        run: |
+          php dev/set-config-params.php
+          npx grunt offline
+          test -f build/EspoCRM-10.1.4/index.php
+          test -f build/EspoCRM-10.1.4/vendor/autoload.php
+      - name: Publish first deployment branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/vylino-leads-release
+          cp -a build/EspoCRM-10.1.4/. /tmp/vylino-leads-release/
+          cd /tmp/vylino-leads-release
+          git init -b deploy
+          git config user.name "VYLINO deployment"
+          git config user.email "thevylinoteam@users.noreply.github.com"
+          git add -A
+          git commit -m "Build EspoCRM 10.1.4 for VYLINO Leads"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push "https://github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/deploy
