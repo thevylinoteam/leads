@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: |
           composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
-          npm ci
+          npm install --no-audit --no-fund
       - name: Build production package
         run: |
           php dev/set-config-params.php
